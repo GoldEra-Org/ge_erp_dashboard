@@ -101,6 +101,7 @@ function header(d: any) {
 export const DEFAULT_FOOTER = {
   ar: [
     "برجاء الاحتفاظ بهذه الفاتورة وتقديمها ورقياً في حالة الرغبة في إعادة بيع المنتجات المذكورة أعلاه.",
+    "الذهب المباع لا يُرد ولا يُستبدل.",
   ],
   en: [
     "Please keep this invoice and present it for a refund or when you wish to sell back the items listed above.",
