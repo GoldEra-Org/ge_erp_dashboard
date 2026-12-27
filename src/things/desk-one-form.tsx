@@ -758,7 +758,7 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
                 </span>) : note.state === "completed" && draft?.salesInvoiceNumber ? (
                 <span className="flex items-center gap-2">
                   <Chip tone="malachite">{L("فاتورة", "Invoice")} <span dir="ltr">{code6(draft.salesInvoiceNumber)}</span></Chip>
-                  {mayOpenInvoice && draft.salesInvoiceId && <Button variant="soft" size="sm" onClick={() => router.push(`/sales/sales-invoices?open=${draft.salesInvoiceId}`)}>{L("افتح الفاتورة", "Open the invoice")}</Button>}
+                  {mayOpenInvoice && draft.salesInvoiceId && <Button variant="soft" size="sm" onClick={() => router.push(`/sales/invoices?open=${draft.salesInvoiceId}`)}>{L("افتح الفاتورة", "Open the invoice")}</Button>}
                 </span>) : undefined}>
               {note.text}
             </Banner>
