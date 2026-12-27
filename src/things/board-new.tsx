@@ -197,21 +197,23 @@ export default function Page() {
       </span>
     </Row>
   );
-  const compareLine = (label: string, va: number | null, vb: number | null, better: "lower" | "higher") => {
+  // perGram (owner, 2026-12-27): workmanship and cashback also show how much each is per gram, under the number.
+  const gramNote = (p: number | null | undefined) => (p === null || p === undefined ? null : <span className="meta text-secondary" dir="ltr">{money(p)} / g</span>);
+  const compareLine = (label: string, va: number | null, vb: number | null, better: "lower" | "higher", perGram?: [number | null, number | null]) => {
     const w = winner(va, vb, better);
     const d = differenceOf(va, vb);
     const best = <Chip tone="malachite">{L("أحسن", "Better")}</Chip>;
     return (
       <Tr key={label}>
         <Td className="text-tertiary">{label}</Td>
-        <Td><span className="inline-flex items-center gap-1.5"><span dir="ltr" className="font-semibold">{money(va)}</span>{w === "a" && best}</span></Td>
+        <Td><span className="inline-flex flex-col gap-0.5"><span className="inline-flex items-center gap-1.5"><span dir="ltr" className="font-semibold">{money(va)}</span>{w === "a" && best}</span>{perGram && gramNote(perGram[0])}</span></Td>
         <Td className="text-secondary"><span dir="ltr">{d === null ? "—" : `${d > 0 ? "+" : ""}${money(d)}`}</span></Td>
-        <Td><span className="inline-flex items-center gap-1.5"><span dir="ltr" className="font-semibold">{money(vb)}</span>{w === "b" && best}</span></Td>
+        <Td><span className="inline-flex flex-col gap-0.5"><span className="inline-flex items-center gap-1.5"><span dir="ltr" className="font-semibold">{money(vb)}</span>{w === "b" && best}</span>{perGram && gramNote(perGram[1])}</span></Td>
       </Tr>
     );
   };
   // One row of the three-item table: each item's number, the «أحسن» chip on the single best, and its difference against the best (owner, 2026-12-21).
-  const compareLine3 = (label: string, values: (number | null)[], better: "lower" | "higher") => {
+  const compareLine3 = (label: string, values: (number | null)[], better: "lower" | "higher", perGram?: (number | null)[]) => {
     const w = winnerOf(values, better);
     const gaps = differencesFromBest(values, better);
     return (
@@ -222,6 +224,7 @@ export default function Page() {
             <span className="inline-flex flex-col gap-0.5">
               <span className="inline-flex items-center gap-1.5"><span dir="ltr" className="font-semibold">{money(v)}</span>{w === i && <Chip tone="malachite">{L("أحسن", "Better")}</Chip>}</span>
               {gaps[i] !== null && gaps[i] !== 0 && <span className="meta text-secondary" dir="ltr">{gaps[i]! > 0 ? "+" : ""}{money(gaps[i])}</span>}
+              {perGram && gramNote(perGram[i])}
             </span>
           </Td>
         ))}
@@ -336,8 +339,8 @@ export default function Page() {
                 </Banner>
                 <Table head={[L("البند", "Line"), `${a.brandName} · ${a.itemName}`, `${b.brandName} · ${b.itemName}`, `${c.brandName} · ${c.itemName}`]}>
                   {compareLine3(L("السعر", "Price"), [a.total, b.total, c.total], "lower")}
-                  {compareLine3(L("المصنعية", "Workmanship"), [a.workmanship, b.workmanship, c.workmanship], "lower")}
-                  {compareLine3(L("الكاش باك", "Cashback"), [a.cashback, b.cashback, c.cashback], "higher")}
+                  {compareLine3(L("المصنعية", "Workmanship"), [a.workmanship, b.workmanship, c.workmanship], "lower", [a.workmanshipPerGram, b.workmanshipPerGram, c.workmanshipPerGram])}
+                  {compareLine3(L("الكاش باك", "Cashback"), [a.cashback, b.cashback, c.cashback], "higher", [a.cashbackPerGram, b.cashbackPerGram, c.cashbackPerGram])}
                   {compareLine3(L("الصافي", "Net"), nets3, "lower")}
                 </Table>
               </div>
@@ -350,8 +353,8 @@ export default function Page() {
                 </Banner>
                 <Table head={[L("البند", "Line"), `${a.brandName} · ${a.itemName}`, L("الفرق", "Difference"), `${b.brandName} · ${b.itemName}`]}>
                   {compareLine(L("السعر", "Price"), a.total, b.total, "lower")}
-                  {compareLine(L("المصنعية", "Workmanship"), a.workmanship, b.workmanship, "lower")}
-                  {compareLine(L("الكاش باك", "Cashback"), a.cashback, b.cashback, "higher")}
+                  {compareLine(L("المصنعية", "Workmanship"), a.workmanship, b.workmanship, "lower", [a.workmanshipPerGram, b.workmanshipPerGram])}
+                  {compareLine(L("الكاش باك", "Cashback"), a.cashback, b.cashback, "higher", [a.cashbackPerGram, b.cashbackPerGram])}
                   {compareLine(L("الصافي", "Net"), netA, netB, "lower")}
                 </Table>
               </div>
