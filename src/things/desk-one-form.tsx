@@ -491,10 +491,10 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
     if (scanned.some((s) => s.code.toLowerCase() === r.code.toLowerCase())) { setPcErr(d("codeDuplicate")); return; }
     setAdding(true); setPcErr("");
     try {
-      const found = ((await api("/piece-choices", { query: { search: r.code, page: 1 } })).items ?? []) as Row[];
-      const p = found.find((x) => String(x.pieceCode).toLowerCase() === r.code.toLowerCase());
-      if (!p) { setPcErr(d("codeNotFound")); return; }
-      if (p.sold || p.inTransfer) { setPcErr(d("codeUnavailable")); return; }
+      // The exact code, not a search: a search for "1" lists every code holding a 1 (longest first, 20 a page), so piece 1 fell off the first page.
+      const p: Row | undefined = await api("/piece-look-up", { query: { pieceCode: r.code } }).catch((e) => (e instanceof ApiFailure && e.status === 404 ? undefined : Promise.reject(e)));
+      if (!p || p.kind !== "piece") { setPcErr(d("codeNotFound")); return; }
+      if (p.sold || p.inTransit || p.state !== "available") { setPcErr(d("codeUnavailable")); return; }
       const ln = (draft?.lines ?? []).find((x: Row) => x.itemName === p.itemName && x.karat === p.karat);
       if (!ln) { setPcErr(d("codeNotOnDraft", { item: p.itemName, karat: p.karat })); return; }
       if (need(ln) >= ln.quantity) { setPcErr(d("codeItemFull", { item: ln.itemName })); return; }
