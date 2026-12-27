@@ -45,7 +45,7 @@ describe("the preprinted invoice", () => {
   });
 
   it("prints the foot of the screenshot (two lines, in the language of the invoice), and a footer saved in Settings replaces it", () => {
-    const fixed = ["برجاء الاحتفاظ بهذه الفاتورة", "الذهب المباع لا يُرد ولا يُستبدل"];
+    const fixed = ["برجاء الاحتفاظ بهذه الفاتورة وتقديمها ورقياً في حالة الرغبة في إعادة بيع المنتجات المذكورة أعلاه"];
     for (const layout of ["a4", "gift", "star"]) {
       const html = renderInvoice(invoice({ layout, footer: null }), tFor("ar"), true);
       for (const part of fixed) expect(html, `${layout}: ${part}`).toContain(part);
