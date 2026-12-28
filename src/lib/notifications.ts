@@ -84,6 +84,8 @@ export function refreshKeysOf(topic: string): QueryKey[] {
   if (topic === "price-requests") return [["thing", "price-requests"]];
   if (topic === "customer-orders") return [["thing", "customer-orders"]];
   if (topic === "notifications") return [["notifications"]];
+  // A new gold price (owner, 2026-12-28): the Home price card, the items screen, the price board and the price history read it again at once, no page refresh.
+  if (topic === "gold-price") return [["gold-price-today"], ["gold-prices"], ["price-board"], ["thing", "gold-prices"]];
   return [];
 }
 

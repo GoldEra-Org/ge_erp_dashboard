@@ -81,6 +81,9 @@ describe("refreshKeysOf", () => {
   it("the customer orders topic reloads the orders list", () => {
     expect(refreshKeysOf("customer-orders")).toEqual([["thing", "customer-orders"]]);
   });
+  it("the gold price topic reloads the Home price, the items price, the price board and the price history", () => {
+    expect(refreshKeysOf("gold-price")).toEqual([["gold-price-today"], ["gold-prices"], ["price-board"], ["thing", "gold-prices"]]);
+  });
   it("an unknown topic reloads nothing", () => {
     expect(refreshKeysOf("whatever")).toEqual([]);
   });
