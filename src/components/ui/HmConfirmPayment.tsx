@@ -4,7 +4,7 @@
 // paid with no cash, confirm and the difference goes back from the branch safe; paid partly in cash, the cash box is edited down by the difference
 // (every other way of paying stays), or, when the cash cannot cover it, goes to zero and the rest comes out of the branch safe.
 import { useState } from "react";
-import { Banner, Button, Icons, Sheet } from "@/components/hallmark";
+import { Banner, Button, Checkbox, Icons, Sheet } from "@/components/hallmark";
 import type { Tr } from "@/lib/t";
 import { piastresInput, piastresText } from "@/lib/format";
 import { confirmMessage, confirmTone, gramLines, messageKaratsOf, type ConfirmChoice, type ConfirmGate } from "@/lib/confirm-payment";
@@ -14,7 +14,7 @@ import { cashPaid, paymentErrors, sentBanks } from "@/things/sales-invoices-math
 import { payErrorTexts } from "@/things/payment-block";
 import { plannedAgainst } from "@/things/sales-desk-rules";
 
-export type ConfirmBody = { choice: ConfirmChoice; expectedTotalPiastres: number; cash?: number; bankPayments?: unknown[]; paymentMethods?: unknown[] };
+export type ConfirmBody = { choice: ConfirmChoice; expectedTotalPiastres: number; cash?: number; bankPayments?: unknown[]; paymentMethods?: unknown[]; extraPaid?: boolean };
 
 type Props = {
   tr: Tr; gate: ConfirmGate; karats: string[]; onClose: () => void; onConfirm: (body: ConfirmBody) => void; busy: boolean;
@@ -23,9 +23,11 @@ type Props = {
   /** The window's title; «تأكيد الدفع» when left out (the accountant's «كمّل الفاتورة» window names itself, owner 2026-12-13). */
   title?: string;
   cash: string; banks: DeskBank[]; accounts: [string, string][]; methodLabel: (method: string) => string; noCash: boolean; payByVisa: boolean;
+  /** The sales step only (owner, 2026-12-29): offers "the client paid an extra amount". A flag: it changes nothing in the payment. */
+  extraOption?: boolean;
 };
 
-export function HmConfirmPayment({ tr, gate, karats, onClose, onConfirm, busy, notice, title, cash: savedCash, banks: savedBanks, accounts, methodLabel, noCash, payByVisa }: Props) {
+export function HmConfirmPayment({ tr, gate, karats, onClose, onConfirm, busy, notice, title, cash: savedCash, banks: savedBanks, accounts, methodLabel, noCash, payByVisa, extraOption }: Props) {
   const { L } = tr;
   const total = gate.totalPiastres, difference = Math.abs(total - gate.paidPiastres);
   const messageKarats = messageKaratsOf(karats);   // the sentence quotes karat 21; the two cards below name the karats of the items
@@ -36,9 +38,14 @@ export function HmConfirmPayment({ tr, gate, karats, onClose, onConfirm, busy, n
   const [banks, setBanks] = useState<DeskBank[]>(savedBanks);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [wrong, setWrong] = useState("");
+  const [extra, setExtra] = useState(false);
   const editing = gate.case === "customerOwes" || (gate.case === "within" && taking);
   const paid = plannedAgainst(total, cash, banks).planned;
-  const send = (choice: ConfirmChoice) => onConfirm({ choice, expectedTotalPiastres: total });
+  // Only when a bank transfer or an InstaPay row is paid (never cash alone, never Visa). A ticked box goes with every choice.
+  const bankRows = editing ? banks : savedBanks;
+  const mayExtra = Boolean(extraOption) && !payByVisa && bankRows.some((b) => b.method === "bank_transfer" || b.method === "instapay");
+  const out = (body: ConfirmBody) => onConfirm(mayExtra && extra ? { ...body, extraPaid: true } : body);
+  const send = (choice: ConfirmChoice) => out({ choice, expectedTotalPiastres: total });
   const sendNew = () => {
     const bad = payErrorTexts(tr, paymentErrors(cash, banks, "none", true));
     setErrors(bad);
@@ -47,15 +54,15 @@ export function HmConfirmPayment({ tr, gate, karats, onClose, onConfirm, busy, n
     if (banks.some((b) => b.method === "visa") !== payByVisa) { setWrong(L("الفيزا بتغيّر السعر: ماينفعش تضيفها أو تشيلها هنا.", "Visa changes the price: it cannot be added or removed here.")); return; }
     if (paid !== total) { setWrong(L(`المدفوع ${piastresText(paid)} ولازم يبقى ${piastresText(total)} بالظبط.`, `Paid ${piastresText(paid)}; it must be exactly ${piastresText(total)}.`)); return; }
     setWrong("");
-    onConfirm({ choice: "newPrice", expectedTotalPiastres: total, ...(cashPaid(cash) > 0 ? { cash: cashPaid(cash) } : {}), bankPayments: sentBanks(banks), paymentMethods: payRows(cash, banks) });
+    out({ choice: "newPrice", expectedTotalPiastres: total, ...(cashPaid(cash) > 0 ? { cash: cashPaid(cash) } : {}), bankPayments: sentBanks(banks), paymentMethods: payRows(cash, banks) });
   };
   // The cash edited down by exactly the difference: the other rows are the saved ones, the server takes them from the draft.
   const sendCash = () => {
     if (paid !== total) { setWrong(L(`المدفوع ${piastresText(paid)} ولازم يبقى ${piastresText(total)} بالظبط: الكاش بس هو اللي بيتغير.`, `Paid ${piastresText(paid)}; it must be exactly ${piastresText(total)}: only the cash changes.`)); return; }
     setWrong("");
-    onConfirm({ choice: "newPrice", expectedTotalPiastres: total, cash: cashPaid(cash) });
+    out({ choice: "newPrice", expectedTotalPiastres: total, cash: cashPaid(cash) });
   };
-  const sendZero = () => onConfirm({ choice: "refund", expectedTotalPiastres: total, cash: 0 });
+  const sendZero = () => out({ choice: "refund", expectedTotalPiastres: total, cash: 0 });
   const confirmButton = (id: string, label: string, run: () => void, soft?: boolean) => <Button id={id} variant={soft ? "soft" : "primary"} pending={busy} disabled={busy} onClick={run}>{label}</Button>;
 
   return (
@@ -94,6 +101,8 @@ export function HmConfirmPayment({ tr, gate, karats, onClose, onConfirm, busy, n
         </>}
         {cashCase && <HmPayRows idPrefix="cp-" tr={tr} cash={cash} onCash={(v) => { setCash(v); setErrors({}); setWrong(""); }} banks={banks} onBanks={() => {}} accounts={accounts} methods={bankMethodChoices("sell")}
           methodLabel={methodLabel} blank={() => blankDeskBank("sell")} total={total} paid={paid} errors={errors} repeat banksLocked cashLocked={cashCase === "zero"} />}
+        {mayExtra && <Checkbox id="cp-extra" checked={extra} onChange={setExtra} label={L("العميل دفع مبلغ زيادة", "The client paid an extra amount")}
+          hint={L("علامة بس: الدفع والسعر مابيتغيروا. المحاسب هيكتب المبلغ الزيادة.", "A flag only: the payment and the price do not change. The accountant types the extra amount.")} />}
         {wrong && <Banner tone="error" icon={<Icons.TriangleAlert aria-hidden />} live>{wrong}</Banner>}
       </div>
     </Sheet>

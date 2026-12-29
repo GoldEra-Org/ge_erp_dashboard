@@ -34,6 +34,7 @@ import { governorateName } from "@/lib/governorates";
 import { canOpen } from "@/nav/tree";
 import { pricePerGram } from "./item-math";
 import { code6 } from "@/lib/code6";
+import { firstAvailablePiece } from "@/lib/pieces";
 import { buildDeskMessage } from "./sales-desk-whatsapp";
 import { madeLabels } from "./sales-desk-rules";
 import { VISA_PERCENT, bankMethodChoices, blankDeskBank, deskChoices, karatFits, manualPrice, messageInput, payRows, quoteBody, quotePayment, restoreChoices, visaChosen, type DeskBank, type Metal, type Operation, type Quote, type Wrapping } from "./sales-desk-quote";
@@ -309,10 +310,10 @@ export function DraftForm({ row, close, reload, tr }: CustomFormProps) {
     if (scanned.some((s) => s.code.toLowerCase() === r.code.toLowerCase())) { setPcErr(d("codeDuplicate")); return; }
     setAdding(true); setPcErr("");
     try {
-      const found = ((await api("/piece-choices", { query: { search: r.code, page: 1 } })).items ?? []) as Row[];
-      const p = found.find((x) => String(x.pieceCode).toLowerCase() === r.code.toLowerCase());
-      if (!p) { setPcErr(d("codeNotFound")); return; }
-      if (p.sold || p.inTransfer) { setPcErr(d("codeUnavailable")); return; }
+      // The exact code, not a search: a search for "1" lists every code holding a 1 (longest first, 20 a page), so piece 1 fell off the first page.
+      const p: Row | undefined = await api("/piece-look-up", { query: { pieceCode: r.code } }).catch((e) => (e instanceof ApiFailure && e.status === 404 ? undefined : Promise.reject(e)));
+      if (!p || p.kind !== "piece") { setPcErr(d("codeNotFound")); return; }
+      if (p.sold || p.inTransit || p.state !== "available") { setPcErr(d("codeUnavailable")); return; }
       const ln = (draft?.lines ?? []).find((x: Row) => x.itemName === p.itemName && x.karat === p.karat);
       if (!ln) { setPcErr(d("codeNotOnDraft", { item: p.itemName, karat: p.karat })); return; }
       if (need(ln) >= ln.quantity) { setPcErr(d("codeItemFull", { item: ln.itemName })); return; }
@@ -327,13 +328,8 @@ export function DraftForm({ row, close, reload, tr }: CustomFormProps) {
     if (!draft || seeking) return;
     setSeeking(line.itemId); setPcErr("");
     try {
-      for (let page = 1; ; page++) {
-        const r = await api("/piece-choices", { query: { itemId: line.itemId, branchId: draft.branchId, state: "available", page } });
-        const items = (r.items ?? []) as Row[];
-        const free = items.find((p) => !scanned.some((s) => s.code.toLowerCase() === String(p.pieceCode).toLowerCase()));
-        if (free) { setPc(String(free.pieceCode)); document.getElementById("sd-code")?.focus(); return; }
-        if (!items.length || page * Number(r.pageSize) >= Number(r.total)) break;
-      }
+      const code = await firstAvailablePiece(line.itemId, draft.branchId, scanned.map((one) => one.code));
+      if (code) { setPc(code); document.getElementById("sd-code")?.focus(); return; }
       setPcErr(L(`لا توجد قطعة متاحة من ${line.itemName} في الفرع.`, `No piece of ${line.itemName} is available in the branch.`));
     } catch (err) { setPcErr(err instanceof ApiFailure ? tr.errorText(err.error) : d("codeNotFound")); }
     finally { setSeeking(""); }

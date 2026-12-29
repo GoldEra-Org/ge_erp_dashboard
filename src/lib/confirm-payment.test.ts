@@ -36,6 +36,13 @@ describe("«تأكيد الدفع» (owner, 2026-12-08)", () => {
     expect(buildDeskMessage({ ...input, refund: 15_000 }).split("\n").at(-1)).toBe("العميل له 150 جنيه");
     expect(shownMessage(buildDeskMessage(input), "")).not.toContain("العميل له");
   });
+  it("the WhatsApp message says the customer paid extra (owner, 2026-12-29): the flag alone, then the total paid and the extra once saved; nothing otherwise", () => {
+    const input: DeskMessageInput = { date: "2026-12-29", branch: "b", channel: "c", seller: "s", customer: "n", nationalId: "1", phone: "0", operation: "sell", metal: "gold", payment1: "انستا باي", discount: 0, visa: false, visaPercent: 2, basePrice21: 6000, finalPrice21: 6000, lines: [], totals: { before: 600_000, final: 600_000 } };
+    expect(buildDeskMessage(input)).not.toContain("زيادة");
+    expect(buildDeskMessage({ ...input, extra: { amount: 0 } }).split("\n").at(-1)).toBe("العميل دفع مبلغ زيادة");
+    const saved = buildDeskMessage({ ...input, extra: { amount: 50_000 } }).split("\n");
+    expect(saved.slice(-3)).toEqual(["العميل دفع مبلغ زيادة", "إجمالي ما دفعه العميل: 6,500 جنيه", "المبلغ الزيادة: 500 جنيه"]);
+  });
 });
 
 describe("the karat the payment window's sentence quotes (owner, 2026-12-13)", () => {

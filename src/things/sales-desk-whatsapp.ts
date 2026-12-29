@@ -50,9 +50,12 @@ export type DeskMessageInput = {
   /** A shipping sale only (owner, 2026-11-26): the governorate's Arabic name and its price in piastres. The totals above stay the pieces';
    *  two more lines give the delivery and the total with it. */
   delivery?: { name: string; amount: number };
+  /** The customer paid an extra amount by bank transfer or InstaPay (owner, 2026-12-29). Only given when it was ticked at «تأكيد الدفع»: `amount` is what the accountant
+   *  saved, in piastres (0 = not saved yet: the line only says so). Left out = nothing is added. */
+  extra?: { amount: number };
 };
 
-const SELL_TYPES: Record<string, string> = { delivery: "تسليم", handover: "تسليم", shipping: "توصيل - حجز", reservation: "حجز" };
+const SELL_TYPES: Record<string, string> = { delivery: "بيع - (تسليم)", handover: "بيع - (تسليم)", shipping: "توصيل - حجز", reservation: "حجز" };
 
 /** The reference calculator's WhatsApp text, in Arabic whatever the screen language. Pure formatting: no arithmetic on prices. */
 export function buildDeskMessage(d: DeskMessageInput): string {
@@ -74,11 +77,20 @@ export function buildDeskMessage(d: DeskMessageInput): string {
   const totals = visaTotals
     ? `إجمالي السعر قبل ${pct}%: ${cents(t.cashTotal ?? 0)}\nإجمالي السعر بعد ${pct}%: ${cents(t.final)}${discounted ? `\nإجمالى سعر قبل خصم (بعد ${pct}%): ${cents(t.before)}` : ""}`
     : discounted ? `إجمالى سعر قبل خصم: ${cents(t.before)}\nإجمالى سعر بعد خصم: ${cents(t.final)}` : `إجمالي السعر: ${cents(t.final)}`;
+  const extra = extraLines(d);
   const split = Number(d.split ?? 0);
   const payment = d.payments && d.payments.length > 1
     ? d.payments.map((p) => `${p.name}: ${cents(Number(p.amount))} جنيه`).join("\n")
     : d.payment2
     ? `${d.payment1}: ${cents(split)} جنيه\n${d.payment2}: ${cents(Number(t.final) - split)} جنيه`
     : `طريقة الدفع: ${d.payment1}`;
-  return `التاريخ: ${d.date}\nالفرع: ${d.branch}\nقناة البيع: ${d.channel}${silver ? " قطعة فضه" : ""}\nاسم البائع: ${d.seller}\nاسم العميل: ${d.customer}${d.nationalId || !d.passport ? `\nرقم البطاقة: ${d.nationalId}` : ""}${d.passport ? `\nجواز السفر/الإقامة: ${d.passport}` : ""}\nرقم العميل: ${d.phone}${d.receiverName ? `\nاسم المستلم: ${d.receiverName}\nالرقم القومي للمستلم: ${d.receiverNationalId ?? ""}` : ""}\nتفاصيل القطع: ${sell ? SELL_TYPES[d.type ?? ""] ?? "بيع" : "شراء"}\n${price}${manual ? `\nسعر جرام 21 المعتمد: ${money(d.finalPrice21)}` : ""}\n${d.finalPrice24 != null ? `سعر عيار 24 المعتمد: ${money(d.finalPrice24)}\n` : ""}${sell ? "مصنعية" : "كاش باك"}: ${lines.map((l) => l.feePerGram).join(" + ")}\n${d.discount ? `خصم ${d.discount}% على المصنعية\n` : Number(d.discountAmount ?? 0) > 0 ? `خصم ${cents(Number(d.discountAmount))} جنيه على المصنعية\n` : ""}الأوزان:\n${lines.map((l) => `${l.quantity} ${l.productName}${silver ? ` ${l.wrapping === "unwrapped" ? "غير مغلف" : "مغلف"}` : ""}`).join("\n")}\n${totals}${d.delivery ? `\nالتوصيل (${d.delivery.name}): ${cents(d.delivery.amount)}\nالإجمالي شامل التوصيل: ${cents(Number(t.final) + d.delivery.amount)}` : ""}\n${payment}${d.refund ? `\nالعميل له ${cents(d.refund)} جنيه` : ""}`;
+  return `التاريخ: ${d.date}\nالفرع: ${d.branch}\nقناة البيع: ${d.channel}${silver ? " قطعة فضه" : ""}\nاسم البائع: ${d.seller}\nاسم العميل: ${d.customer}${d.nationalId || !d.passport ? `\nرقم البطاقة: ${d.nationalId}` : ""}${d.passport ? `\nجواز السفر/الإقامة: ${d.passport}` : ""}\nرقم العميل: ${d.phone}${d.receiverName ? `\nاسم المستلم: ${d.receiverName}\nالرقم القومي للمستلم: ${d.receiverNationalId ?? ""}` : ""}\nتفاصيل القطع: ${sell ? SELL_TYPES[d.type ?? ""] ?? "بيع" : "شراء"}\n${price}${manual ? `\nسعر جرام 21 المعتمد: ${money(d.finalPrice21)}` : ""}\n${d.finalPrice24 != null ? `سعر عيار 24 المعتمد: ${money(d.finalPrice24)}\n` : ""}${sell ? "مصنعية" : "كاش باك"}: ${lines.map((l) => l.feePerGram).join(" + ")}\n${d.discount ? `خصم ${d.discount}% على المصنعية\n` : Number(d.discountAmount ?? 0) > 0 ? `خصم ${cents(Number(d.discountAmount))} جنيه على المصنعية\n` : ""}الأوزان:\n${lines.map((l) => `${l.quantity} ${l.productName}${silver ? ` ${l.wrapping === "unwrapped" ? "غير مغلف" : "مغلف"}` : ""}`).join("\n")}\n${totals}${d.delivery ? `\nالتوصيل (${d.delivery.name}): ${cents(d.delivery.amount)}\nالإجمالي شامل التوصيل: ${cents(Number(t.final) + d.delivery.amount)}` : ""}\n${payment}${d.refund ? `\nالعميل له ${cents(d.refund)} جنيه` : ""}${extra}`;
+}
+
+/** The extra lines: said once it was ticked, with the total the customer paid and the extra once the accountant saved it. */
+function extraLines(d: DeskMessageInput): string {
+  if (!d.extra) return "";
+  if (d.extra.amount <= 0) return "\nالعميل دفع مبلغ زيادة";
+  const paid = Number(d.totals.final) + (d.delivery?.amount ?? 0) + d.extra.amount;
+  return `\nالعميل دفع مبلغ زيادة\nإجمالي ما دفعه العميل: ${cents(paid)} جنيه\nالمبلغ الزيادة: ${cents(d.extra.amount)} جنيه`;
 }

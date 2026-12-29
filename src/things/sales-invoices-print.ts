@@ -100,7 +100,7 @@ function header(d: any) {
 // English left to right, whatever the language of the screen it was opened from. A footer saved in Settings (invoiceFooter) replaces it, line for line.
 export const DEFAULT_FOOTER = {
   ar: [
-    "برجاء الاحتفاظ بهذه الفاتورة وتقديمها في حالة الاسترداد والرغبة في بيع المنتجات المذكورة أعلاه.",
+    "برجاء الاحتفاظ بهذه الفاتورة وتقديمها ورقياً في حالة الرغبة في إعادة بيع المنتجات المذكورة أعلاه.",
     "الذهب المباع لا يُرد ولا يُستبدل.",
   ],
   en: [

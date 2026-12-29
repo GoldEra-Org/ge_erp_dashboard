@@ -902,6 +902,7 @@
   "routeNotAllowed": "This transfer is not allowed: send only to another branch, and to a treasury of the same kind (EGP to EGP, Gold to Gold).",
   "pieceNotAvailable": "Some pieces can no longer be sent. Nothing was sent: remove the marked pieces and send again.",
   "notEnoughCash": "Not done: the safe does not hold enough cash. It holds {available} EGP.",
+  "extraPaidNotSet": "Not done: sales did not mark that the client paid an extra amount on this draft.",
   "emptyTransfer": "Add a piece, bulk gold or an amount.",
   "sameTreasury": "Choose a different receiving treasury.",
   "notHandler": "You may not do transactions on this treasury.",
