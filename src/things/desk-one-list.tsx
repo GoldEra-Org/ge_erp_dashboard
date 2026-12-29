@@ -121,6 +121,8 @@ export default function DeskOneList({ cfgId, view, vs, set, sortToUrl, chips, un
         {answer && <Chip>{intText(count)} {tr.isAr && count >= 3 && count <= 10 ? "مسودات" : unit}</Chip>}
         {answer && q.isFetching && <Chip tone="neutral" icon={<Icons.LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />}>{L("بيتحدّث…", "Updating…")}</Chip>}
         <div className="ms-auto flex flex-wrap items-center gap-2">
+          <Button variant="soft" id="refresh-drafts" iconOnly label={L("تحديث", "Refresh")} disabled={q.isFetching}
+            icon={<Icons.RefreshCw aria-hidden className={q.isFetching ? "animate-spin motion-reduce:animate-none" : ""} />} onClick={() => void q.refetch()} />
           {hasCreate("open") && <Button variant="soft" id="open-by-number" icon={<Icons.Hash aria-hidden />} onClick={() => onCreate("open")}>{L("افتح مسودة برقمها", "Open a draft by number")}</Button>}
           {newDraft}
         </div>

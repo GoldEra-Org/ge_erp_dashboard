@@ -53,6 +53,11 @@ describe("notificationText", () => {
     expect(notificationText(ar, { ...n, values: { ...n.values, type: "shipping" } })).toContain("(توصيل)");
     expect(notificationText(ar, { ...n, values: { number: 70, senderName: "A" } })).toBe("تم تأكيد الدفع للمسودة رقم 000070 (بيع) من A وبعتتها للمحاسب");
   });
+  it("a new draft says its number, type, who made it, the branch and the total (owner, 2026-12-29)", () => {
+    const n = { kind: "sales-draft.created", values: { number: 71, type: "sale", senderName: "rawan.nasser", branchName: "New Cairo", total: 235_600 } };
+    expect(notificationText(ar, n)).toBe("مسودة جديدة رقم 000071 (بيع) من rawan.nasser (New Cairo) · الإجمالي 2,356");
+    expect(notificationText(en, n)).toBe("New draft 000071 (Sale) by rawan.nasser (New Cairo) · total 2,356");
+  });
   it("a kind this screen does not know still says something", () => {
     expect(notificationText(en, { kind: "something.new", values: {} })).toBe("New notification");
   });

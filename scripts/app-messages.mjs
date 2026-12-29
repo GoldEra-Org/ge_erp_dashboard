@@ -151,6 +151,7 @@ Object.assign(APP, {
   "gold-sales.salesDesk.desk.buySilver": ["مرتجع · فضة","Return, silver"],
   "gold-sales.salesDesk.desk.buyNotSaved": ["المرتجع عرض سعر بس دلوقتي: مش بيتحفظ كمسودة.","A return is a quote only for now: it is not saved as a draft."],
   "errors.notEnoughCash": ["لم يتم: النقدية في الخزنة لا تكفي. المتاح فيها {available} ج.م.","Not done: the safe does not hold enough cash. It holds {available} EGP."],
+  "errors.extraPaidNotSet": ["لم يتم: المبيعات ماحددوش إن العميل دفع مبلغ زيادة على المسودة دي.","Not done: sales did not mark that the client paid an extra amount on this draft."],
   "errors.invoiceHasReturn": ["لم يتم: على هذه الفاتورة مرتجع. احذف المرتجع أولاً.","Not done: a return was made on this invoice. Delete the return first."],
   "errors.invoiceFromReservation": ["لم يتم: الفاتورة دي معمولة من حجز.","Not done: this invoice was made from a reservation."],
   "errors.pieceNotOnInvoice": ["القطعة دي مش على الفاتورة. افتح الفاتورة من جديد.","This piece is not on the invoice. Open the invoice again."],

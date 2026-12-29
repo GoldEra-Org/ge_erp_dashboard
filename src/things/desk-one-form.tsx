@@ -125,6 +125,11 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
   const [sending, setSending] = useState<number | null>(null);
   const [sendBusy, setSendBusy] = useState(false);
   const sendKey = useRef(newSaveKey());
+  // The extra the customer paid (owner, 2026-12-29): what the accountant types and saves before Complete.
+  const [extraText, setExtraText] = useState("");
+  const [extraBusy, setExtraBusy] = useState(false);
+  const [extraMsg, setExtraMsg] = useState("");
+  const extraKey = useRef(newSaveKey());
   const touch = () => { saveKey.current = newSaveKey(); setDirty(true); setGeneral(""); setPayRefusal(null); };
 
   // Complete (Admin / Super admin)
@@ -457,6 +462,24 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
     } finally { setConfirmBusy(false); }
   }
 
+  // The accountant saves the extra amount the customer paid (owner, 2026-12-29); Complete then records it in the bank and takes it out of the branch cash.
+  async function saveExtra() {
+    if (!draft || extraBusy) return;
+    const amount = extraText.trim() === "" ? 0 : typedPiastres(extraText.trim());
+    if (amount === undefined) { setExtraMsg(L("اكتب المبلغ بالأرقام.", "Type the amount in numbers.")); return; }
+    setExtraBusy(true); setExtraMsg("");
+    try {
+      await api(`/sales-drafts/${draft.id}/extra-paid`, { method: "PUT", body: { amountPiastres: amount }, saveKey: extraKey.current });
+      extraKey.current = newSaveKey();
+      fill(await api(`/sales-drafts/${draft.id}`));
+      toast(L("اتحفظ المبلغ الزيادة", "The extra amount is saved"));
+    } catch (err) {
+      if (!(err instanceof ApiFailure)) { setExtraMsg(L("حدث خطأ. حاول مرة أخرى.", "Something went wrong. Try again.")); return; }
+      if (!(err.status === 0 || err.status >= 500)) extraKey.current = newSaveKey();
+      setExtraMsg(tr.errorText(err.error));
+    } finally { setExtraBusy(false); }
+  }
+
   // «تأكيد الدفع» (was «العميل بعت الفلوس», owner 2026-12-03): 5 s to undo (the pill turns into «تراجع»), then the sales loop stops on the server.
   function customerSent() {
     if (!draft || sending !== null || sendBusy) return;
@@ -599,7 +622,7 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
   const creatorName = (draft ? draft.employeeName : me?.name) ?? "";
   // The message shows the price the customer paid (owner, 2026-12-08): the current one on a new draft, the agreed one on a saved draft.
   const msg = agreedAt && !fixedDraft ? alt : quote;
-  const waText = msg ? buildDeskMessage(messageInput(form, msg.q, msg.cash, { refund, date: today(), branch: branchLabel, channel: channelName, seller: sellerName, customer: cust.customerName.trim(), nationalId: latinNumber(cust.nationalId.trim()), passport: passportText(cust.passportNumber), ...(receiver.on ? { receiverName: receiver.name.trim(), receiverNationalId: latinNumber(receiver.nationalId.trim()) } : {}), phone: latinNumber(cust.customerPhone.trim()), type, rows: payRows(cash, banks), delivery: shipping && governorate && !noGovernorate ? { name: governorateName(governorate, true), amount: fee } : undefined })) : "";
+  const waText = msg ? buildDeskMessage(messageInput(form, msg.q, msg.cash, { refund, date: today(), branch: branchLabel, channel: channelName, seller: sellerName, customer: cust.customerName.trim(), nationalId: latinNumber(cust.nationalId.trim()), passport: passportText(cust.passportNumber), ...(receiver.on ? { receiverName: receiver.name.trim(), receiverNationalId: latinNumber(receiver.nationalId.trim()) } : {}), phone: latinNumber(cust.customerPhone.trim()), type, rows: payRows(cash, banks), delivery: shipping && governorate && !noGovernorate ? { name: governorateName(governorate, true), amount: fee } : undefined, ...(draft?.extraPaid ? { extra: { amount: Number(draft.extraPaidAmountPiastres ?? 0) } } : {}) })) : "";
 
   const waShown = shownMessage(waText, waNote);
   const ppBlock = completeBlock(pp.data, L, buy);
@@ -734,7 +757,7 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
       {confirmation.dialog}
       {confirming && (confirmGate ?? acctGate) && draft && (
         <HmConfirmPayment key={`${(confirmGate ?? acctGate)!.totalPiastres}-${(confirmGate ?? acctGate)!.case}`} tr={tr} gate={(confirmGate ?? acctGate)!} title={acctGate ? L("كمّل الفاتورة", "Complete the invoice") : undefined} karats={[...new Set<string>((draft.lines ?? []).map((l: Row) => (draft.metal === "silver" ? "999" : String(l.karat))))]}notice={confirmNotice} busy={confirmBusy || completing} onClose={() => setConfirming(false)} onConfirm={(sent) => void (acctGate ? complete(sent) : sendConfirm(sent))}
-          cash={cash} banks={banks} accounts={accountOptions(accounts)} methodLabel={(m) => d(`desk.pay.${m}`)} noCash={noCashPay(me)} payByVisa={Boolean(draft.payByVisa)} />
+          cash={cash} banks={banks} accounts={accountOptions(accounts)} methodLabel={(m) => d(`desk.pay.${m}`)} noCash={noCashPay(me)} payByVisa={Boolean(draft.payByVisa)} extraOption={!acctGate} />
       )}
       <header id="sd-head" data-draft-number={draft?.draftNumber} className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -1003,6 +1026,24 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
                   ))}
                   {(dirty || !allScanned || ppBlock) && <div className="meta px-3 py-2" id="sd-complete-why">{dirty ? L("احفظ المسودة الأول عشان تقدر تكمّل.", "Save the draft first to complete it.") : ppBlock || L("امسح كود كل القطع الأول عشان تقدر تكمّل.", "Scan every piece's code first to complete it.")}</div>}
                   {(receivedInto.some(Boolean) || completeMsg) && <div className="grid gap-2 p-3">{receivedInto}{errLine(completeMsg)}</div>}
+                </Group>
+              )}
+              {canComplete && draft && acct && draft.extraPaid && (
+                <Group title={<span id="sd-extra-h">{L("العميل دفع مبلغ زيادة", "The client paid an extra amount")}</span>}>
+                  <div className="grid gap-2 p-3">
+                    <p className="meta m-0">{L("اكتب المبلغ الزيادة اللي العميل دفعه (تحويل بنكي أو إنستا باي) واحفظه. وقت الإكمال هيتسجل في البنك، ونفس المبلغ هيتخصم من كاش الفرع.", "Type the extra amount the client paid (bank transfer or InstaPay) and save it. On Complete it is recorded in the bank, and the same amount is taken out of the branch cash.")}</p>
+                    <div className="flex flex-wrap items-end gap-2">
+                      <div className="w-48 max-w-full">
+                        <Field label={L("المبلغ الزيادة (ج.م)", "Extra amount (EGP)")} htmlFor="sd-extra">
+                          <Input id="sd-extra" dir="ltr" inputMode="decimal" value={extraText} placeholder={piastresText(Number(draft.extraPaidAmountPiastres ?? 0))} disabled={extraBusy} onChange={(e) => { setExtraText(e.target.value); setExtraMsg(""); }}
+                            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void saveExtra(); } }} />
+                        </Field>
+                      </div>
+                      <Button id="sd-extra-save" variant="soft" icon={<Icons.Check aria-hidden />} pending={extraBusy} disabled={extraBusy} onClick={() => void saveExtra()}>{L("احفظ", "Save")}</Button>
+                    </div>
+                    {Number(draft.extraPaidAmountPiastres ?? 0) > 0 && <p className="meta m-0" id="sd-extra-saved">{L(`المحفوظ: ${piastresText(Number(draft.extraPaidAmountPiastres))}`, `Saved: ${piastresText(Number(draft.extraPaidAmountPiastres))}`)}</p>}
+                    {errLine(extraMsg)}
+                  </div>
                 </Group>
               )}
               {canCompleteBuy && draft && <HmCompleteBuy key={draft.id} tr={tr} draft={draft} state={buyDone} todayTotal={kept && quote && quote.q.totalPiastres !== total ? quote.q.totalPiastres : undefined} />}

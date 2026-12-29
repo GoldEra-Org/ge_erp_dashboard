@@ -50,6 +50,15 @@ export function notificationText(L: L, n: Pick<NotificationRow, "kind" | "values
     return L(`تم تأكيد الدفع للمسودة رقم ${num} (${ar}) من ${who}${branch ? ` (${branch})` : ""} وبعتتها للمحاسب${total ? ` · الإجمالي ${total}` : ""}`,
       `Payment confirmed on draft ${num} (${en}) by ${who}${branch ? ` (${branch})` : ""}: sent to the accountant${total ? ` · total ${total}` : ""}`);
   }
+  if (n.kind === "sales-draft.created") {
+    // A new draft was made (owner, 2026-12-29): the accountants, the Admins and the Super admin are told.
+    const who = String(v.senderName ?? ""), branch = String(v.branchName ?? ""), type = String(v.type ?? "sale");
+    const ar = type === "reservation" ? "حجز" : type === "shipping" ? "توصيل" : type === "handover" || type === "delivery" ? "تسليم" : type === "buy" ? "شراء" : "بيع";
+    const en = type === "reservation" ? "Reservation" : type === "shipping" ? "Shipping" : type === "handover" || type === "delivery" ? "Hand over" : type === "buy" ? "Buy" : "Sale";
+    const total = v.total === undefined || v.total === null ? "" : piastresText(Number(v.total));
+    return L(`مسودة جديدة رقم ${num} (${ar}) من ${who}${branch ? ` (${branch})` : ""}${total ? ` · الإجمالي ${total}` : ""}`,
+      `New draft ${num} (${en}) by ${who}${branch ? ` (${branch})` : ""}${total ? ` · total ${total}` : ""}`);
+  }
   return L("إشعار جديد", "New notification");
 }
 

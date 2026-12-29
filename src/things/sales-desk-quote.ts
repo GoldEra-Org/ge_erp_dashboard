@@ -119,7 +119,7 @@ export function savedMoney(x: {
   };
 }
 
-export type MessageParts = { date: string; branch: string; channel: string; seller: string; customer: string; nationalId: string; passport?: string; phone: string; receiverName?: string; receiverNationalId?: string; type?: string; refund?: number; rows: PayRow[]; delivery?: { name: string; amount: number } };
+export type MessageParts = { date: string; branch: string; channel: string; seller: string; customer: string; nationalId: string; passport?: string; phone: string; receiverName?: string; receiverNationalId?: string; type?: string; refund?: number; rows: PayRow[]; delivery?: { name: string; amount: number }; extra?: { amount: number } };
 /** The WhatsApp builder's input from the form and the quote (`cash`: the same quote paid in cash, the "before Visa" total). */
 /** The message as shown and copied: the reference text, then the desk's note (owner, 2026-12-01). The «السعر ثابت لحد ...» line is gone (owner, 2026-12-07). */
 export function shownMessage(text: string, note: string): string {
@@ -136,6 +136,7 @@ export function messageInput(f: QuoteForm, q: Quote, cash: Quote | null, p: Mess
     lines: q.lines.map((l) => ({ productName: l.itemName, quantity: l.quantity, feePerGram: l.feePerGram / 100, wrapping: f.metal === "silver" ? f.wrapping : undefined })),
     totals: { before: q.beforeDiscountPiastres, final: q.totalPiastres, cashTotal: cash?.totalPiastres },
     ...(p.delivery ? { delivery: p.delivery } : {}),
+    ...(p.extra ? { extra: p.extra } : {}),
   };
 }
 
