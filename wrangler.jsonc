@@ -15,5 +15,20 @@
   "vars": { "API_URL": "https://api.goldgram.eg/api" },
   // Production host: a zone route; it takes effect when the erp record is proxied (orange cloud).
   "routes": [{ "pattern": "erp.goldgram.eg/*", "zone_name": "goldgram.eg" }],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+
+  // Preview site (erp-preview.goldgram.eg), deployed from the staging branch with `--env preview`.
+  // Bindings are not inherited by an environment, so each one is repeated here.
+  "env": {
+    "preview": {
+      "name": "goldgram-erp-dashboard-preview",
+      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "goldgram-erp-dashboard-preview" }],
+      "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV", "id": "af02081f3cd34d81836a66451c269240" }],
+      "durable_objects": { "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }] },
+      "images": { "binding": "IMAGES" },
+      "vars": { "API_URL": "https://api-preview.goldgram.eg/api" },
+      "routes": [{ "pattern": "erp-preview.goldgram.eg/*", "zone_name": "goldgram.eg" }],
+      "observability": { "enabled": true }
+    }
+  }
 }
