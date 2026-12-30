@@ -59,6 +59,13 @@ export function readLines(lines: DeskLine[]): { errors: Record<string, string>; 
   return { errors, payload: lines.map((l) => ({ itemId: l.itemId, quantity: Number(latinNumber(l.count)) })) };
 }
 
+/** The website channel (owner, 2026-12-30): an order from the website is quoted at the price the customer was given, so on it the sales person types the gold price
+ *  (karat 21; the silver price on a silver draft) and the draft is priced at it, whoever they are. Recognised by its name, as the backend does (website-channel.ts). */
+export const WEBSITE_CHANNEL_NAME = "الموقع الإلكتروني";
+/** The typed price is required: a selling draft of the website channel that is not a reservation (a reservation and a return keep the list price). */
+export const needsTypedPrice = (channelName: string | null | undefined, operation: "sell" | "buy", type: string): boolean =>
+  (channelName ?? "").trim() === WEBSITE_CHANNEL_NAME && operation === "sell" && type !== "reservation";
+
 export type ChannelOption = { id: string; name: string };
 /** The desk does not sell wholesale (owner, 2026-11-18): the channel named جملة is never offered here, whoever is allowed it. */
 const offered = (allowed: ChannelOption[] | undefined): ChannelOption[] => (allowed ?? []).filter((c) => c.name.trim() !== "جملة");
