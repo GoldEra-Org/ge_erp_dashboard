@@ -34,13 +34,14 @@ export const makeConfig: MakeConfig = (tr): ThingConfig => {
     { key: "createdByName", label: m("createdByName"), render: (r) => <bdi dir="auto">{r.createdByName ?? ""}</bdi> },
     { key: "createdAt", label: m("createdAt"), type: "datetime" },
   ];
-  const priceField = (name: string) => ({
-    name, label: m(name), type: "money" as const, required: true, step: 5,
+  // `step`: the pounds the − / + buttons move by: 5 for gold, 1 for silver (owner, 2026-12-30).
+  const priceField = (name: string, step = 5) => ({
+    name, label: m(name), type: "money" as const, required: true, step,
     validate: (v: unknown) => (typeof v === "number" && v > 0 ? null : m("priceInvalid")),   // above zero, like the backend's rule
   });
   // The difference between the sell and the buy price: from zero up to below the sell price, so the buy price stays above zero (the backend's rule).
-  const differenceField = (name: string, label: string, sell: string, section: string) => ({
-    name, label, type: "money" as const, required: true, step: 5, section, help: m("differenceHint"),
+  const differenceField = (name: string, label: string, sell: string, section: string, step = 5) => ({
+    name, label, type: "money" as const, required: true, step, section, help: m("differenceHint"),
     validate: (v: unknown, all: Record<string, unknown>) => (typeof v === "number" && v >= 0 && (typeof all[sell] !== "number" || v < all[sell]) ? null : m("differenceInvalid")),
   });
   // The buy price: read only, worked out from the sell price and the difference.
@@ -117,8 +118,8 @@ export const makeConfig: MakeConfig = (tr): ThingConfig => {
           differenceField("buyDifference", m("difference"), "sellPrice", m("goldSection")),
           buyField("buyPrice", m("goldSection")),
           { name: "sellPrice24", label: m("sellPrice24"), type: "text", disabled: true, section: m("goldSection") },
-          { ...priceField("silverSellPrice"), section: m("silverSection") },
-          differenceField("silverBuyDifference", m("silverDifference"), "silverSellPrice", m("silverSection")),
+          { ...priceField("silverSellPrice", 1), section: m("silverSection") },
+          differenceField("silverBuyDifference", m("silverDifference"), "silverSellPrice", m("silverSection"), 1),
           buyField("silverBuyPrice", m("silverSection")),
         ],
       },

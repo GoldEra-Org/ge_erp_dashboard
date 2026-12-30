@@ -1,7 +1,7 @@
 import { test, expect, apiAs, M, type Lang } from './lib.ts';
 
 // Gold prices form: a new set starts with the last saved sell prices and their differences; the buy price is read only and follows sell - difference (owner, 2026-12-21);
-// -5 / +5 pound steps on the sell prices and the differences, derived 24K, saved set equals the shown values.
+// -5 / +5 pound steps on the gold sell price and difference, -1 / +1 on the silver ones, derived 24K, saved set equals the shown values.
 const g = (l: Lang, k: string) => M(l, 'system-codes', `goldPrices.${k}`);
 const val = (br: any, id: string): Promise<string> => br.evaluate((i: string) => (document.getElementById(i) as HTMLInputElement)?.value ?? '', id);
 const disabled = (br: any, id: string): Promise<boolean> => br.evaluate((i: string) => (document.getElementById(i) as HTMLInputElement)?.disabled ?? false, id);
@@ -47,10 +47,10 @@ for (const lang of ['en', 'ar'] as Lang[]) {
     await expect.poll(() => val(browser, 'f-buyPrice')).toBe(money(want.buy));
     await expect.poll(async () => (await val(browser, 'f-sellPrice24')).replace(/,/g, '')).toBe(money(k24(want.sell)));
 
-    // silver the same: sell +5.00 and difference +5.00 keep its buy price
-    await browser.locator(`[aria-label="${step(lang, g(lang, 'silverSellPrice'), true)}"]`).tap();
-    await browser.locator(`[aria-label="${step(lang, g(lang, 'silverDifference'), true)}"]`).tap();
-    const wantSilver = { sell: seed.silverSell + 500, buy: seed.silverSell + 500 - (silverDiff + 500) };
+    // silver the same, one pound a tap: sell +1.00 and difference +1.00 keep its buy price
+    await browser.locator(`[aria-label="${step(lang, g(lang, 'silverSellPrice'), true, 1)}"]`).tap();
+    await browser.locator(`[aria-label="${step(lang, g(lang, 'silverDifference'), true, 1)}"]`).tap();
+    const wantSilver = { sell: seed.silverSell + 100, buy: seed.silverSell + 100 - (silverDiff + 100) };
     await expect.poll(() => val(browser, 'f-silverBuyPrice')).toBe(money(wantSilver.buy));
     // 44px on touch, 36px otherwise
     const h = await browser.evaluate(() => (document.querySelector('.step-btn') as HTMLElement).getBoundingClientRect().height);

@@ -1,6 +1,6 @@
 import {  describe, expect, it } from "vitest";
 import { noCounterSale } from "@/lib/actions";
-import { linesLockedOf, madeLabels, LINES_MAX, isForeignDraft, mayEditForeignDraft, mayDeleteDraft, seesEveryBranchDrafts, canCompleteDraft, mayCreateDraft, channelError, channelOptions, defaultChannel, deskTypes, lineTakesAccount, linesInStock, lockNote, methodsLeftFor, plannedAgainst, readCustomer, readLines, canCompleteBuyDraft, canConfirmReservation, draftButtons, draftTag, discountCell, paymentMethodsOf } from "./sales-desk-rules";
+import { needsTypedPrice, WEBSITE_CHANNEL_NAME, linesLockedOf, madeLabels, LINES_MAX, isForeignDraft, mayEditForeignDraft, mayDeleteDraft, seesEveryBranchDrafts, canCompleteDraft, mayCreateDraft, channelError, channelOptions, defaultChannel, deskTypes, lineTakesAccount, linesInStock, lockNote, methodsLeftFor, plannedAgainst, readCustomer, readLines, canCompleteBuyDraft, canConfirmReservation, draftButtons, draftTag, discountCell, paymentMethodsOf } from "./sales-desk-rules";
 
 // The engine's own translator answers the key when a message is missing; the rules are the real ones.
 const tr: any = { t: (_ns: string, key: string, v?: Record<string, unknown>) => (v ? `${key}|${JSON.stringify(v)}` : key) };
@@ -397,5 +397,21 @@ describe("who starts a new draft (owner, 2026-12-20)", () => {
   it("nobody while the person is unknown", () => {
     expect(mayCreateDraft(undefined)).toBe(false);
     expect(mayCreateDraft(null)).toBe(false);
+  });
+});
+
+// The website channel (owner, 2026-12-30): the sales person types the gold price on it, for a sale, a hand-over and shipping only.
+describe("needsTypedPrice", () => {
+  it("is on for a selling draft of the website channel that is not a reservation", () => {
+    expect(needsTypedPrice(WEBSITE_CHANNEL_NAME, "sell", "sale")).toBe(true);
+    expect(needsTypedPrice(WEBSITE_CHANNEL_NAME, "sell", "handover")).toBe(true);
+    expect(needsTypedPrice(WEBSITE_CHANNEL_NAME, "sell", "shipping")).toBe(true);
+  });
+  it("is off for a reservation, a return and any other channel", () => {
+    expect(needsTypedPrice(WEBSITE_CHANNEL_NAME, "sell", "reservation")).toBe(false);
+    expect(needsTypedPrice(WEBSITE_CHANNEL_NAME, "buy", "sale")).toBe(false);
+    expect(needsTypedPrice("قطاعي", "sell", "sale")).toBe(false);
+    expect(needsTypedPrice("", "sell", "sale")).toBe(false);
+    expect(needsTypedPrice(undefined, "sell", "sale")).toBe(false);
   });
 });
