@@ -25,23 +25,27 @@ type Props = {
   cash: string; banks: DeskBank[]; accounts: [string, string][]; methodLabel: (method: string) => string; noCash: boolean; payByVisa: boolean;
   /** The sales step only (owner, 2026-12-29): offers "the client paid an extra amount". A flag: it changes nothing in the payment. */
   extraOption?: boolean;
-  /** The website channel (owner, 2026-12-30): the price typed for the draft and the live list price, when they differ. The client pays the typed price; this only tells the person how far it is. */
-  typedNote?: { typed: number; live: number; silver: boolean };
 };
 
-export function HmConfirmPayment({ tr, gate, karats, onClose, onConfirm, busy, notice, title, cash: savedCash, banks: savedBanks, accounts, methodLabel, noCash, payByVisa, extraOption, typedNote }: Props) {
+export function HmConfirmPayment({ tr, gate, karats, onClose, onConfirm, busy, notice, title, cash: savedCash, banks: savedBanks, accounts, methodLabel, noCash, payByVisa, extraOption }: Props) {
   const { L } = tr;
   const total = gate.totalPiastres, difference = Math.abs(total - gate.paidPiastres);
   const messageKarats = messageKaratsOf(karats);   // the sentence quotes karat 21; the two cards below name the karats of the items
   // Down beyond the limits with cash in the payment: the cash box is edited down ("edit") or goes to zero ("zero").
-  const cashCase = gate.case === "shopOwes" && gate.cashPiastres > 0 ? (gate.cashPiastres >= difference ? "edit" : "zero") : null;
+  // The website channel (owner, 2026-12-30): the gate compares the current price with the price typed for the draft; the payment saved on the draft was made at the list price, so for these
+  // drafts the payment boxes are always shown and sales types the money for the chosen option: what the typed price comes to ("keep"), or the new total ("new").
+  const web = Boolean(gate.website);
+  const cashCase = !web && gate.case === "shopOwes" && gate.cashPiastres > 0 ? (gate.cashPiastres >= difference ? "edit" : "zero") : null;
   const [taking, setTaking] = useState(false);   // inside the limits: the new price was chosen
   const [cash, setCash] = useState(cashCase === "edit" ? piastresInput(gate.cashPiastres - difference) : cashCase === "zero" ? "0" : savedCash);
   const [banks, setBanks] = useState<DeskBank[]>(savedBanks);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [wrong, setWrong] = useState("");
   const [extra, setExtra] = useState(false);
-  const editing = gate.case === "customerOwes" || (gate.case === "within" && taking);
+  const [way, setWay] = useState<"keep" | "new" | null>(web ? (gate.case === "same" ? "keep" : gate.case === "customerOwes" ? "new" : null) : null);
+  const target = web && way === "keep" ? gate.paidPiastres : total;
+  const editing = web ? way !== null : gate.case === "customerOwes" || (gate.case === "within" && taking);
+  const backToChoice = web ? way !== null && (gate.case === "within" || gate.case === "shopOwes") : gate.case === "within" && taking;
   const paid = plannedAgainst(total, cash, banks).planned;
   // Only when a bank transfer or an InstaPay row is paid (never cash alone, never Visa). A ticked box goes with every choice.
   const bankRows = editing ? banks : savedBanks;
@@ -58,6 +62,17 @@ export function HmConfirmPayment({ tr, gate, karats, onClose, onConfirm, busy, n
     setWrong("");
     out({ choice: "newPrice", expectedTotalPiastres: total, ...(cashPaid(cash) > 0 ? { cash: cashPaid(cash) } : {}), bankPayments: sentBanks(banks), paymentMethods: payRows(cash, banks) });
   };
+  // The website channel: the payment typed for the chosen option, exactly its amount.
+  const sendWeb = () => {
+    const bad = payErrorTexts(tr, paymentErrors(cash, banks, "none", true));
+    setErrors(bad);
+    if (Object.keys(bad).length) return;
+    if (banks.some((b) => b.method === "visa") !== payByVisa) { setWrong(L("الفيزا بتغيّر السعر: ماينفعش تضيفها أو تشيلها هنا.", "Visa changes the price: it cannot be added or removed here.")); return; }
+    if (paid !== target) { setWrong(L(`المدفوع ${piastresText(paid)} ولازم يبقى ${piastresText(target)} بالظبط.`, `Paid ${piastresText(paid)}; it must be exactly ${piastresText(target)}.`)); return; }
+    setWrong("");
+    const choice: ConfirmChoice = way === "new" ? "newPrice" : gate.case === "shopOwes" ? "refund" : "asPaid";
+    out({ choice, expectedTotalPiastres: total, ...(cashPaid(cash) > 0 ? { cash: cashPaid(cash) } : {}), bankPayments: sentBanks(banks), paymentMethods: payRows(cash, banks) });
+  };
   // The cash edited down by exactly the difference: the other rows are the saved ones, the server takes them from the draft.
   const sendCash = () => {
     if (paid !== total) { setWrong(L(`المدفوع ${piastresText(paid)} ولازم يبقى ${piastresText(total)} بالظبط: الكاش بس هو اللي بيتغير.`, `Paid ${piastresText(paid)}; it must be exactly ${piastresText(total)}: only the cash changes.`)); return; }
@@ -70,17 +85,15 @@ export function HmConfirmPayment({ tr, gate, karats, onClose, onConfirm, busy, n
   return (
     <Sheet open onOpenChange={(open) => { if (!open && !busy) onClose(); }} title={title ?? L("تأكيد الدفع", "Payment confirmation")}
       footer={<>
-        <Button variant="quiet" disabled={busy} onClick={gate.case === "within" && taking ? () => { setTaking(false); setCash(savedCash); setBanks(savedBanks); setErrors({}); setWrong(""); } : onClose}>{L("رجوع", "Back")}</Button>
-        {gate.case === "same" && confirmButton("cp-confirm", L("تأكيد", "Confirm"), () => send("asPaid"))}
-        {editing && confirmButton("cp-confirm-new", L(`تأكيد الدفع بـ ${piastresText(total)}`, `Confirm at ${piastresText(total)}`), sendNew)}
+        <Button variant="quiet" disabled={busy} onClick={backToChoice ? () => { setTaking(false); setWay(null); setCash(savedCash); setBanks(savedBanks); setErrors({}); setWrong(""); } : onClose}>{L("رجوع", "Back")}</Button>
+        {!web && gate.case === "same" && confirmButton("cp-confirm", L("تأكيد", "Confirm"), () => send("asPaid"))}
+        {web && editing && confirmButton("cp-confirm-web", way === "keep" && gate.case === "shopOwes" ? L(`تأكيد، والعميل له ${piastresText(difference)}`, `Confirm; the customer gets ${piastresText(difference)}`) : L(`تأكيد الدفع بـ ${piastresText(target)}`, `Confirm at ${piastresText(target)}`), sendWeb)}
+        {!web && editing && confirmButton("cp-confirm-new", L(`تأكيد الدفع بـ ${piastresText(total)}`, `Confirm at ${piastresText(total)}`), sendNew)}
         {cashCase === "edit" && confirmButton("cp-confirm-cash", L(`تأكيد الدفع بـ ${piastresText(total)}`, `Confirm at ${piastresText(total)}`), sendCash)}
         {cashCase === "zero" && confirmButton("cp-confirm-zero", L(`تأكيد، والعميل له ${piastresText(difference - gate.cashPiastres)}`, `Confirm; the customer has ${piastresText(difference - gate.cashPiastres)}`), sendZero)}
-        {gate.case === "shopOwes" && !cashCase && confirmButton("cp-refund", L(`تأكيد، والعميل له ${piastresText(difference)}`, `Confirm; the customer gets ${piastresText(difference)}`), () => send("refund"))}
+        {!web && gate.case === "shopOwes" && !cashCase && confirmButton("cp-refund", L(`تأكيد، والعميل له ${piastresText(difference)}`, `Confirm; the customer gets ${piastresText(difference)}`), () => send("refund"))}
       </>}>
       <div className="grid gap-3" id="cp-body">
-        {typedNote && <div id="cp-typed-note"><Banner tone="error" icon={<Icons.TriangleAlert aria-hidden />}>{L(
-          `سعر الجرام المكتوب (${typedNote.silver ? "فضة" : "عيار 21"}) ${piastresText(typedNote.typed)} والسعر الحالي ${piastresText(typedNote.live)}. العميل بيدفع على السعر المكتوب: ${piastresText(total)}.`,
-          `The typed price (${typedNote.silver ? "silver" : "karat 21"}) is ${piastresText(typedNote.typed)} per gram and the live price is now ${piastresText(typedNote.live)}. The client pays at the typed price: ${piastresText(total)}.`)}</Banner></div>}
         {notice && <Banner tone="warn" icon={<Icons.TriangleAlert aria-hidden />} live>{notice}</Banner>}
         <Banner tone={confirmTone(gate)} icon={gate.case === "same" ? <Icons.Check aria-hidden /> : <Icons.Info aria-hidden />}>{confirmMessage(gate, L, messageKarats)}</Banner>
         {gate.case !== "same" && <div id="cp-prices" className="grid grid-cols-2 divide-x divide-line rounded-xl bg-fill">
@@ -89,20 +102,22 @@ export function HmConfirmPayment({ tr, gate, karats, onClose, onConfirm, busy, n
             <h4 className="m-0 text-body font-bold">{L("السعر القديم", "Paid price")}</h4>
             {gramLines(gate.paidPrice, karats, L).map((line) => <p key={line} className="m-0 font-semibold" dir="auto">{line}</p>)}
             <p className="m-0">{L("إجمالي اللي اتدفع", "Total paid")}: <b dir="ltr">{piastresText(gate.paidPiastres)}</b></p>
-            {gate.case === "within" && !taking && confirmButton("cp-keep", L(`كمّل على اللي اتدفع (${piastresText(gate.paidPiastres)})`, `Keep what was paid (${piastresText(gate.paidPiastres)})`), () => send("asPaid"))}
+            {!web && gate.case === "within" && !taking && confirmButton("cp-keep", L(`كمّل على اللي اتدفع (${piastresText(gate.paidPiastres)})`, `Keep what was paid (${piastresText(gate.paidPiastres)})`), () => send("asPaid"))}
+            {web && way === null && confirmButton("cp-keep", gate.case === "shopOwes" ? L(`كمّل على اللي اتدفع (${piastresText(gate.paidPiastres)}) والعميل له ${piastresText(difference)}`, `Keep what was paid (${piastresText(gate.paidPiastres)}); the customer gets ${piastresText(difference)}`) : L(`كمّل على اللي اتدفع (${piastresText(gate.paidPiastres)})`, `Keep what was paid (${piastresText(gate.paidPiastres)})`), () => setWay("keep"))}
           </section>
           <section id="cp-new-price" className="grid gap-2 p-3">
             <h4 className="m-0 text-body font-bold">{L("السعر الجديد", "New price")}</h4>
             {gramLines(gate.nowPrice, karats, L).map((line) => <p key={line} className="m-0 font-semibold" dir="auto">{line}</p>)}
             <p className="m-0">{L("الإجمالي الجديد", "New total")}: <b dir="ltr">{piastresText(total)}</b></p>
             <p className="m-0">{L("الفرق", "Difference")}: <b dir="ltr">{piastresText(difference)}</b></p>
-            {gate.case === "within" && !taking && confirmButton("cp-new", L(`كمّل على السعر الجديد (${piastresText(total)})`, `Take the new price (${piastresText(total)})`), () => setTaking(true), true)}
+            {!web && gate.case === "within" && !taking && confirmButton("cp-new", L(`كمّل على السعر الجديد (${piastresText(total)})`, `Take the new price (${piastresText(total)})`), () => setTaking(true), true)}
+            {web && way === null && confirmButton("cp-new", L(`كمّل على السعر الجديد (${piastresText(total)})`, `Take the new price (${piastresText(total)})`), () => setWay("new"), true)}
           </section>
         </div>}
         {editing && <>
-          <p className="meta">{L(`عدّل الدفع لحد ما يبقى ${piastresText(total)} بالظبط.`, `Type the payment until it is exactly ${piastresText(total)}.`)}</p>
+          <p className="meta">{L(`عدّل الدفع لحد ما يبقى ${piastresText(target)} بالظبط.`, `Type the payment until it is exactly ${piastresText(target)}.`)}</p>
           <HmPayRows idPrefix="cp-" tr={tr} cash={cash} onCash={(v) => { setCash(v); setErrors({}); setWrong(""); }} banks={banks} onBanks={(r) => { setBanks(r as DeskBank[]); setErrors({}); setWrong(""); }}
-            accounts={accounts} methods={bankMethodChoices("sell")} methodLabel={methodLabel} blank={() => blankDeskBank("sell")} total={total} paid={paid} errors={errors} noCash={noCash && cash.trim() === ""} repeat />
+            accounts={accounts} methods={bankMethodChoices("sell")} methodLabel={methodLabel} blank={() => blankDeskBank("sell")} total={target} paid={paid} errors={errors} noCash={noCash && cash.trim() === ""} repeat />
         </>}
         {cashCase && <HmPayRows idPrefix="cp-" tr={tr} cash={cash} onCash={(v) => { setCash(v); setErrors({}); setWrong(""); }} banks={banks} onBanks={() => {}} accounts={accounts} methods={bankMethodChoices("sell")}
           methodLabel={methodLabel} blank={() => blankDeskBank("sell")} total={total} paid={paid} errors={errors} repeat banksLocked cashLocked={cashCase === "zero"} />}

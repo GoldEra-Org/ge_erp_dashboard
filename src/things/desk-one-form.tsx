@@ -81,6 +81,8 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
   const [metal, setMetal] = useState<Metal>("gold");
   const [wrapping, setWrapping] = useState<Wrapping>("wrapped");
   const [manual, setManual] = useState({ sell: "", buy: "" });
+  // The website channel (owner, 2026-12-30): the gold price the website gave the customer. Only recorded with the draft: no quote, total or payment uses it.
+  const [websitePrice, setWebsitePrice] = useState("");
   const [sellers, setSellers] = useState<Row[]>([]);
   const [sellerId, setSellerId] = useState("");
   const [ownBranch, setOwnBranch] = useState("");
@@ -151,7 +153,7 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
     setLines(x.lines?.length ? x.lines.map((l: Row) => ({ itemId: l.itemId, count: String(l.quantity) })) : []);
     const r = restoreChoices(x);   // the desk's choices come back exactly as saved
     setCash(r.cash); setBanks(r.banks);
-    setOperation(r.operation); setMetal(r.metal); setWrapping(r.wrapping); setManual(r.manual);
+    setOperation(r.operation); setMetal(r.metal); setWrapping(r.wrapping); setManual(r.manual); setWebsitePrice(x.websitePrice ?? "");
     setKind(r.kind); setDisc(r.disc);
     setDirty(false); setErrs({}); setGeneral(""); setPayRefusal(null); setPayTo({});
   };
@@ -294,10 +296,6 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
   const channelName = channels.find(([id]) => id === channelId)?.[1] ?? "";
   // The website channel (owner, 2026-12-30): the sales person types the gold price, it is required, and the draft is priced at it.
   const typedRequired = needsTypedPrice(channelName, operation, type);
-  // The website channel's typed price against the live list price, shown in the confirm-payment window (owner, 2026-12-30): the client pays the typed price, and the window says how far it is from the live one.
-  const typedPaise = draft?.manualSellPrice ? typedPiastres(String(draft.manualSellPrice)) : undefined;
-  const livePaise = price ? Number(draft?.metal === "silver" ? price.silverSellPrice : price.sellPrice) : undefined;
-  const typedNote = typedRequired && typedPaise !== undefined && livePaise !== undefined && Number.isFinite(livePaise) && typedPaise !== livePaise ? { typed: typedPaise, live: livePaise, silver: draft?.metal === "silver" } : undefined;
   // the live quote wins over the saved totals, so adding or removing a piece re-prices the totals and the remaining amount. A saved Buy draft with
   // nothing changed shows its saved prices instead (`kept`, owner 2026-11-26): Complete pays exactly those.
   const kept = Boolean(draft && !dirty && (draft.operation === "buy" || fixedDraft));
@@ -336,7 +334,8 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
     if (isNew && !sellerId) e.sellerId = fieldErr("required");   // a new draft always names its seller (backend #223)
     const ce = channelError(channelId, channels);
     if (ce) e.salesChannelId = fieldErr(ce);
-    if (typedRequired && manual.sell.trim() === "") e.manualSellPrice = fieldErr("required");   // the website channel: the gold price is typed
+    // the website channel: the gold price is typed (and only recorded)
+    if (typedRequired) { const w = manualPrice(websitePrice); if (w.invalid) e.websitePrice = fieldErr("invalid"); else if (!w.value) e.websitePrice = fieldErr("required"); }
     if (shipping && (!governorate || (delivery.loaded && listFee === undefined))) e.deliveryGovernorate = fieldErr(governorate ? "invalid" : "required");
     const money = paidInto();
     Object.assign(e, payErrorTexts(tr, paymentErrors(cash, rsv ? money : banks, "none", !buy)));
@@ -359,15 +358,17 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
     }
     // The website channel (owner, 2026-12-30): the draft is created at the typed price, so it is said before the save.
     if (isNew && typedRequired) {
-      const typedText = piastresText(Math.round(Number(latinNumber(manual.sell.trim())) * 100));
+      const typedText = piastresText(Math.round(Number(latinNumber(websitePrice.trim())) * 100));
       const ask = metal === "silver"
-        ? L(`المسودة هتتعمل بسعر جرام الفضة ${typedText} (سعر القائمة دلوقتي ${shownPrice("sell")}).`, `The draft will be created at the silver price ${typedText} per gram (the list price now is ${shownPrice("sell")}).`)
-        : L(`المسودة هتتعمل بسعر جرام عيار 21 ${typedText} (سعر القائمة دلوقتي ${shownPrice("sell")}).`, `The draft will be created at the karat 21 price ${typedText} per gram (the list price now is ${shownPrice("sell")}).`);
+        ? L(`سعر جرام الفضة اللي كتبته (${typedText}) هيتسجل مع المسودة. الإجمالي والدفع بيفضلوا على سعر القائمة دلوقتي (${shownPrice("sell")}).`, `The silver price you typed (${typedText} per gram) will be recorded with the draft. The total and the payment stay at the current list price (${shownPrice("sell")}).`)
+        : L(`سعر جرام عيار 21 اللي كتبته (${typedText}) هيتسجل مع المسودة. الإجمالي والدفع بيفضلوا على سعر القائمة دلوقتي (${shownPrice("sell")}).`, `The karat 21 price you typed (${typedText} per gram) will be recorded with the draft. The total and the payment stay at the current list price (${shownPrice("sell")}).`);
       if (!(await confirm({ title: L("تأكيد سعر الجرام", "Confirm the gram price"), text: ask, ok: L("أيوه، احفظ", "Yes, save"), cancel: L("رجوع", "Back") }))) return;
     }
     setSaving(true);
     const written = { ...(waNote.trim() || draft?.note ? { note: waNote.trim() } : {}), ...receiverBody(receiver, Boolean(draft?.receiverName)) };
-    const body = moneyLocked ? { salesChannelId: channelId, ...c.payload, ...savedMoney(draft as never), ...written } : {
+    const webBody = typedRequired ? { websitePrice: websitePrice.trim() } : {};
+    const body = moneyLocked ? { salesChannelId: channelId, ...webBody, ...c.payload, ...savedMoney(draft as never), ...written } : {
+      ...webBody,
       ...(isNew && !isUser && branchId ? { branchId } : {}), ...(isNew ? { sellerId } : {}), invoiceType: type, ...(shipping ? { deliveryGovernorate: governorate } : {}), salesChannelId: channelId, ...c.payload, ...deskChoices(form, payRows(cash, banks), l.payload), ...(payment === "visa" ? { payByVisa: true } : {}),
       ...(cashPaid(cash) > 0 ? { cash: cashPaid(cash) } : {}), bankPayments: sentBanks(rsv ? money : banks), ...(dsc.sent && !buy ? { cashDiscount: dsc.sent } : {}),
       ...written,
@@ -399,7 +400,7 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
       else if (payKey) e[payKey] = texts[f.field];
       else if ((r = /^lines\.(\d+)\.(itemId|quantity)$/.exec(f.field))) e[`line${r[1]}${r[2] === "itemId" ? "Item" : "Count"}`] = texts[f.field];
       else if (f.field === "receiverName" || f.field === "receiverNationalId") { e[f.field] = texts[f.field]; setReceiverErr((prev) => ({ ...prev, [f.field === "receiverName" ? "name" : "nationalId"]: texts[f.field] })); }
-      else if (["customerName", "customerPhone", "nationalId", "passportNumber", "note", "cashDiscount", "branchId", "salesChannelId", "sellerId", "deliveryGovernorate", "manualSellPrice"].includes(f.field)) e[f.field] = texts[f.field];
+      else if (["customerName", "customerPhone", "nationalId", "passportNumber", "note", "cashDiscount", "branchId", "salesChannelId", "sellerId", "deliveryGovernorate", "websitePrice"].includes(f.field)) e[f.field] = texts[f.field];
       else gen = texts[f.field] ?? tr.errorText(err.error);
     }
     if (!Object.keys(e).length && !gen && err.error.message !== "invalidFields") gen = tr.errorText(err.error);
@@ -692,8 +693,8 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
   const dropLine = (i: number) => { touch(); setErrs({}); setLeaving(i); setTimeout(() => { setLines((ls) => ls.filter((_, j) => j !== i)); setLeaving(null); }, 180); };
   const side = buy ? "buy" : "sell";
   // Typing a price by hand is the sales-manual-price action (owner, 2026-12-02). Without it the row is gone; a price already typed on the draft still shows, read only.
-  const mayManual = hasAction(me, "sales-manual-price") || typedRequired;
-  const manualOpen = (mayManual && typing) || manual[side] !== "" || typedRequired;
+  const mayManual = hasAction(me, "sales-manual-price");
+  const manualOpen = (mayManual && typing) || manual[side] !== "";
   const listPrice: Row | null | undefined = fixedDraft ? (pp.data?.current ? listOfHeld({ at: pp.data.current.startsAt, price: pp.data.current.price }) : null) : held ? listOfHeld(held) : price;   // the held price while the timer runs, else the live list
   const shownPrice = (s: "sell" | "buy") => (listPrice ? piastresText(metal === "silver" ? (s === "sell" ? listPrice.silverSellPrice : listPrice.silverBuyPrice) : s === "sell" ? listPrice.sellPrice : listPrice.buyPrice) : "—");
   // Karat 24 beside karat 21 (owner, 2026-11-18): the 21 price x 24 / 21, half up, the same rule every price uses (pricePerGram).
@@ -772,7 +773,7 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
       {confirmation.dialog}
       {confirming && (confirmGate ?? acctGate) && draft && (
         <HmConfirmPayment key={`${(confirmGate ?? acctGate)!.totalPiastres}-${(confirmGate ?? acctGate)!.case}`} tr={tr} gate={(confirmGate ?? acctGate)!} title={acctGate ? L("كمّل الفاتورة", "Complete the invoice") : undefined} karats={[...new Set<string>((draft.lines ?? []).map((l: Row) => (draft.metal === "silver" ? "999" : String(l.karat))))]}notice={confirmNotice} busy={confirmBusy || completing} onClose={() => setConfirming(false)} onConfirm={(sent) => void (acctGate ? complete(sent) : sendConfirm(sent))}
-          cash={cash} banks={banks} accounts={accountOptions(accounts)} methodLabel={(m) => d(`desk.pay.${m}`)} noCash={noCashPay(me)} payByVisa={Boolean(draft.payByVisa)} extraOption={!acctGate} typedNote={typedNote} />
+          cash={cash} banks={banks} accounts={accountOptions(accounts)} methodLabel={(m) => d(`desk.pay.${m}`)} noCash={noCashPay(me)} payByVisa={Boolean(draft.payByVisa)} extraOption={!acctGate} />
       )}
       <header id="sd-head" data-draft-number={draft?.draftNumber} className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -862,14 +863,14 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
                 <div className="w-56 max-w-full" data-k="salesChannelId" data-err={errs.salesChannelId ? "" : undefined}>
                   <Field label={L("قناة البيع", "Sales channel")} htmlFor="salesChannelId-btn" error={errs.salesChannelId}>
                     <Select id="salesChannelId-btn" options={channels.map(([v, t]) => ({ value: String(v), label: t }))} value={channelId} disabled={!isNew || locked} invalid={!!errs.salesChannelId} placeholder={sg(tr, "choose")}
-                      onChange={(v) => pick(() => { setChannelId(v); if (!hasAction(me, "sales-manual-price") && !needsTypedPrice(channels.find(([id]) => id === v)?.[1], operation, type)) setManual((m) => ({ ...m, sell: "" })); })} />
+                      onChange={(v) => pick(() => { setChannelId(v); if (!needsTypedPrice(channels.find(([id]) => id === v)?.[1], operation, type)) setWebsitePrice(""); })} />
                   </Field>
                   {/* The website channel (owner, 2026-12-30): the gold price is typed right under the channel. */}
                   {typedRequired && (
-                    <div className="mt-3" data-k="manualSellPrice" data-err={typedManual.invalid || errs.manualSellPrice ? "" : undefined}>
-                      <Field label={metal === "silver" ? L("سعر جرام الفضة *", "Silver price per gram *") : L("سعر جرام عيار 21 *", "Karat 21 price per gram *")} htmlFor="sd-manual" error={typedManual.invalid ? d("desk.manualInvalid") : errs.manualSellPrice}>
-                        <Input id="sd-manual" dir="ltr" inputMode="decimal" value={manual.sell} aria-invalid={typedManual.invalid || !!errs.manualSellPrice} disabled={locked || moneyLocked} className="text-end tabular-nums"
-                          onChange={(e) => { touch(); setErrs((x) => { const { manualSellPrice: _drop, ...rest } = x; return rest; }); setManual({ ...manual, sell: e.target.value }); }} />
+                    <div className="mt-3" data-k="websitePrice" data-err={errs.websitePrice ? "" : undefined}>
+                      <Field label={metal === "silver" ? L("سعر جرام الفضة *", "Silver price per gram *") : L("سعر جرام عيار 21 *", "Karat 21 price per gram *")} htmlFor="sd-website-price" error={errs.websitePrice}>
+                        <Input id="sd-website-price" dir="ltr" inputMode="decimal" value={websitePrice} aria-invalid={!!errs.websitePrice} disabled={locked || moneyLocked} className="text-end tabular-nums"
+                          onChange={(e) => { touch(); setErrs((x) => { const { websitePrice: _drop, ...rest } = x; return rest; }); setWebsitePrice(e.target.value); }} />
                       </Field>
                     </div>
                   )}
@@ -1104,7 +1105,7 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
                 </>
               )}
 
-              {!rsv && !locked && !moneyLocked && !typedRequired && (mayManual || manualOpen) && (manualOpen ? (
+              {!rsv && !locked && !moneyLocked && (mayManual || manualOpen) && (manualOpen ? (
                 <div className="p-3" data-err={typedManual.invalid || errs.manualSellPrice ? "" : undefined}>
                   <Field label={typedRequired ? (metal === "silver" ? L("سعر جرام الفضة *", "Silver price per gram *") : L("سعر جرام عيار 21 *", "Karat 21 price per gram *")) : buy ? L("سعر شراء بإيدك", "Typed buy price") : L("سعر بيع بإيدك", "Typed sell price")} htmlFor="sd-manual" error={typedManual.invalid ? d("desk.manualInvalid") : errs.manualSellPrice}>
                     <Input id="sd-manual" dir="ltr" inputMode="decimal" value={manual[side]} aria-invalid={typedManual.invalid} autoFocus={typing && manual[side] === ""} readOnly={!mayManual} className="!w-40 text-end tabular-nums"

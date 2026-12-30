@@ -10,6 +10,8 @@ export type ConfirmGate = {
   totalPiastres: number; paidPiastres: number; cashPiastres: number; toleranceMorePiastres: number; toleranceLessPiastres: number; case: ConfirmCase;
   /** The gram prices behind what was paid and the total now; an older server sends neither. */
   paidPrice?: GramPrice; nowPrice?: GramPrice;
+  /** The website channel (owner, 2026-12-30): `paidPiastres` is what the typed price comes to (not the planned payment), `rowsPiastres` the payment saved on the draft. */
+  website?: boolean; rowsPiastres?: number;
 };
 type L = (ar: string, en: string) => string;
 
@@ -46,7 +48,7 @@ export function confirmMessage(gate: ConfirmGate, L: L, karats: string[] = []): 
   if (gate.case === "customerOwes")
     return L(`السعر زاد والفرق أكتر من المسموح. العميل دفع ${paid} جنيه${was} والإجمالي دلوقتي ${total} جنيه${now}: لازم يدفع ${diff} جنيه كمان.`,
       `The price went up by more than allowed. The customer paid ${paid}${was} and the total is now ${total}${now}: they must pay ${diff} more.`);
-  const owed = gate.paidPiastres - gate.totalPiastres, cash = gate.cashPiastres ?? 0;
+  const owed = gate.paidPiastres - gate.totalPiastres, cash = gate.website ? 0 : gate.cashPiastres ?? 0;
   // Paid partly in cash (owner, 2026-12-09): cash that covers the difference is edited down; cash that cannot cover it goes to zero and the rest comes out of the branch cash.
   if (cash > 0 && cash >= owed)
     return L(`السعر نزل والفرق أكتر من المسموح. العميل دفع ${paid} جنيه${was} والإجمالي دلوقتي ${total} جنيه${now}. رجّع للعميل ${diff} جنيه من الكاش اللي دفعه، وعدّل الكاش تحت.`,

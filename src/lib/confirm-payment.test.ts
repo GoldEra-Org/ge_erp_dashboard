@@ -61,3 +61,17 @@ describe("the karat the payment window's sentence quotes (owner, 2026-12-13)", (
     expect(text).not.toContain("عيار 24");
   });
 });
+
+// The website channel (owner, 2026-12-30): `paidPiastres` is what the typed price comes to; the payment saved on the draft (and its cash) is not what the case is read from.
+describe("«تأكيد الدفع» of a website draft", () => {
+  it("says what the typed price comes to against the total now, and never talks of editing the saved cash", () => {
+    const web = gate({ website: true, rowsPiastres: 610_000, cashPiastres: 610_000, case: "shopOwes", totalPiastres: 585_000, paidPiastres: 600_000 });
+    const text = confirmMessage(web, ar);
+    expect(text).toContain("6,000");
+    expect(text).toContain("5,850");
+    expect(text).toContain("العميل له 150 جنيه");
+    expect(text).not.toContain("الكاش هيبقى صفر");
+    expect(confirmMessage(gate({ website: true, case: "customerOwes", totalPiastres: 610_000, paidPiastres: 600_000 }), ar)).toContain("لازم يدفع 100 جنيه كمان");
+    expect(confirmTone(gate({ website: true, case: "customerOwes", totalPiastres: 610_000 }))).toBe("error");
+  });
+});
