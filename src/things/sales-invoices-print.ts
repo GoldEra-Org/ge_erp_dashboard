@@ -78,7 +78,7 @@ article.pre,article.pre *{-webkit-print-color-adjust:exact;print-color-adjust:ex
 // The PDF (owner, 2026-12-03): the page alone on white, exactly its paper's width, with no preview frame (the beige background, the padding
 // and the shadow made a beige strip and an empty second page). It is not printed on the shop's paper, so the top band holds the logo.
 const PDF_CSS = `body{background:#fff}main{padding:0;overflow:visible}article{box-shadow:none;margin:0}article.narrow{width:80mm;max-width:none}
-.pre .top{display:flex;align-items:center;justify-content:center}.pre .top img{height:26mm;width:auto}`;
+.pre .top{display:flex;align-items:center;justify-content:center}.pre .top img{height:24mm;width:auto}`;
 
 function payments(d: any) {
   const rows = d.payments.filter((x: any) => amountText(x.amount) !== null);
@@ -169,7 +169,7 @@ function a4(d: any) {
   const saved = String(d.footer ?? "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
   const foot = saved.length ? saved : inArabic ? DEFAULT_FOOTER.ar : DEFAULT_FOOTER.en;
   const footDir = saved.length ? "auto" : inArabic ? "rtl" : "ltr";
-  return `<article class="pre${isA4(d) ? " rsv" : ""}" data-layout="${esc(d.layout)}"><div class="top">${forPdf ? `<img src="${esc(logoOrigin)}/goldgram-logo.png" alt="GoldGram">` : ""}</div>
+  return `<article class="pre${isA4(d) ? " rsv" : ""}" data-layout="${esc(d.layout)}"><div class="top">${forPdf ? `<img src="${esc(logoOrigin)}/goldgram-invoice-logo.png" alt="GoldGram">` : ""}</div>
     <div class="phead"><div class="doc"><b>${esc(p(delivering ? "deliveryTitle" : reservation ? "reservationTitle" : "title"))}</b><span>${esc(p(delivering ? "deliveryTitleSub" : reservation ? "reservationTitleSub" : "titleSub"))}</span></div>
       <dl class="meta"><dt>${esc(p("invoiceNumber"))}</dt><dd>${ltr(`${delivering ? "DLV" : reservation ? "RSV" : "INV"}/${year}/${String(d.invoiceNumber).padStart(6, "0")}`)}</dd><dt>${esc(p("date"))}</dt><dd>${ltr(`${dmy(d.invoiceDate)}${d.invoiceTime ? " · " + d.invoiceTime : ""}`)}</dd></dl></div>
     <div class="cust">${customer}</div>
