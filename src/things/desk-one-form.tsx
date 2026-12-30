@@ -294,6 +294,10 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
   const channelName = channels.find(([id]) => id === channelId)?.[1] ?? "";
   // The website channel (owner, 2026-12-30): the sales person types the gold price, it is required, and the draft is priced at it.
   const typedRequired = needsTypedPrice(channelName, operation, type);
+  // The website channel's typed price against the live list price, shown in the confirm-payment window (owner, 2026-12-30): the client pays the typed price, and the window says how far it is from the live one.
+  const typedPaise = draft?.manualSellPrice ? typedPiastres(String(draft.manualSellPrice)) : undefined;
+  const livePaise = price ? Number(draft?.metal === "silver" ? price.silverSellPrice : price.sellPrice) : undefined;
+  const typedNote = typedRequired && typedPaise !== undefined && livePaise !== undefined && Number.isFinite(livePaise) && typedPaise !== livePaise ? { typed: typedPaise, live: livePaise, silver: draft?.metal === "silver" } : undefined;
   // the live quote wins over the saved totals, so adding or removing a piece re-prices the totals and the remaining amount. A saved Buy draft with
   // nothing changed shows its saved prices instead (`kept`, owner 2026-11-26): Complete pays exactly those.
   const kept = Boolean(draft && !dirty && (draft.operation === "buy" || fixedDraft));
@@ -768,7 +772,7 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
       {confirmation.dialog}
       {confirming && (confirmGate ?? acctGate) && draft && (
         <HmConfirmPayment key={`${(confirmGate ?? acctGate)!.totalPiastres}-${(confirmGate ?? acctGate)!.case}`} tr={tr} gate={(confirmGate ?? acctGate)!} title={acctGate ? L("كمّل الفاتورة", "Complete the invoice") : undefined} karats={[...new Set<string>((draft.lines ?? []).map((l: Row) => (draft.metal === "silver" ? "999" : String(l.karat))))]}notice={confirmNotice} busy={confirmBusy || completing} onClose={() => setConfirming(false)} onConfirm={(sent) => void (acctGate ? complete(sent) : sendConfirm(sent))}
-          cash={cash} banks={banks} accounts={accountOptions(accounts)} methodLabel={(m) => d(`desk.pay.${m}`)} noCash={noCashPay(me)} payByVisa={Boolean(draft.payByVisa)} extraOption={!acctGate} />
+          cash={cash} banks={banks} accounts={accountOptions(accounts)} methodLabel={(m) => d(`desk.pay.${m}`)} noCash={noCashPay(me)} payByVisa={Boolean(draft.payByVisa)} extraOption={!acctGate} typedNote={typedNote} />
       )}
       <header id="sd-head" data-draft-number={draft?.draftNumber} className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -860,6 +864,15 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
                     <Select id="salesChannelId-btn" options={channels.map(([v, t]) => ({ value: String(v), label: t }))} value={channelId} disabled={!isNew || locked} invalid={!!errs.salesChannelId} placeholder={sg(tr, "choose")}
                       onChange={(v) => pick(() => { setChannelId(v); if (!hasAction(me, "sales-manual-price") && !needsTypedPrice(channels.find(([id]) => id === v)?.[1], operation, type)) setManual((m) => ({ ...m, sell: "" })); })} />
                   </Field>
+                  {/* The website channel (owner, 2026-12-30): the gold price is typed right under the channel. */}
+                  {typedRequired && (
+                    <div className="mt-3" data-k="manualSellPrice" data-err={typedManual.invalid || errs.manualSellPrice ? "" : undefined}>
+                      <Field label={metal === "silver" ? L("سعر جرام الفضة *", "Silver price per gram *") : L("سعر جرام عيار 21 *", "Karat 21 price per gram *")} htmlFor="sd-manual" error={typedManual.invalid ? d("desk.manualInvalid") : errs.manualSellPrice}>
+                        <Input id="sd-manual" dir="ltr" inputMode="decimal" value={manual.sell} aria-invalid={typedManual.invalid || !!errs.manualSellPrice} disabled={locked || moneyLocked} className="text-end tabular-nums"
+                          onChange={(e) => { touch(); setErrs((x) => { const { manualSellPrice: _drop, ...rest } = x; return rest; }); setManual({ ...manual, sell: e.target.value }); }} />
+                      </Field>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1091,7 +1104,7 @@ export default function DeskOneForm({ row, close, reload, tr }: CustomFormProps)
                 </>
               )}
 
-              {!rsv && !locked && !moneyLocked && (mayManual || manualOpen) && (manualOpen ? (
+              {!rsv && !locked && !moneyLocked && !typedRequired && (mayManual || manualOpen) && (manualOpen ? (
                 <div className="p-3" data-err={typedManual.invalid || errs.manualSellPrice ? "" : undefined}>
                   <Field label={typedRequired ? (metal === "silver" ? L("سعر جرام الفضة *", "Silver price per gram *") : L("سعر جرام عيار 21 *", "Karat 21 price per gram *")) : buy ? L("سعر شراء بإيدك", "Typed buy price") : L("سعر بيع بإيدك", "Typed sell price")} htmlFor="sd-manual" error={typedManual.invalid ? d("desk.manualInvalid") : errs.manualSellPrice}>
                     <Input id="sd-manual" dir="ltr" inputMode="decimal" value={manual[side]} aria-invalid={typedManual.invalid} autoFocus={typing && manual[side] === ""} readOnly={!mayManual} className="!w-40 text-end tabular-nums"

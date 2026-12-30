@@ -25,9 +25,11 @@ type Props = {
   cash: string; banks: DeskBank[]; accounts: [string, string][]; methodLabel: (method: string) => string; noCash: boolean; payByVisa: boolean;
   /** The sales step only (owner, 2026-12-29): offers "the client paid an extra amount". A flag: it changes nothing in the payment. */
   extraOption?: boolean;
+  /** The website channel (owner, 2026-12-30): the price typed for the draft and the live list price, when they differ. The client pays the typed price; this only tells the person how far it is. */
+  typedNote?: { typed: number; live: number; silver: boolean };
 };
 
-export function HmConfirmPayment({ tr, gate, karats, onClose, onConfirm, busy, notice, title, cash: savedCash, banks: savedBanks, accounts, methodLabel, noCash, payByVisa, extraOption }: Props) {
+export function HmConfirmPayment({ tr, gate, karats, onClose, onConfirm, busy, notice, title, cash: savedCash, banks: savedBanks, accounts, methodLabel, noCash, payByVisa, extraOption, typedNote }: Props) {
   const { L } = tr;
   const total = gate.totalPiastres, difference = Math.abs(total - gate.paidPiastres);
   const messageKarats = messageKaratsOf(karats);   // the sentence quotes karat 21; the two cards below name the karats of the items
@@ -76,6 +78,9 @@ export function HmConfirmPayment({ tr, gate, karats, onClose, onConfirm, busy, n
         {gate.case === "shopOwes" && !cashCase && confirmButton("cp-refund", L(`تأكيد، والعميل له ${piastresText(difference)}`, `Confirm; the customer gets ${piastresText(difference)}`), () => send("refund"))}
       </>}>
       <div className="grid gap-3" id="cp-body">
+        {typedNote && <div id="cp-typed-note"><Banner tone="error" icon={<Icons.TriangleAlert aria-hidden />}>{L(
+          `سعر الجرام المكتوب (${typedNote.silver ? "فضة" : "عيار 21"}) ${piastresText(typedNote.typed)} والسعر الحالي ${piastresText(typedNote.live)}. العميل بيدفع على السعر المكتوب: ${piastresText(total)}.`,
+          `The typed price (${typedNote.silver ? "silver" : "karat 21"}) is ${piastresText(typedNote.typed)} per gram and the live price is now ${piastresText(typedNote.live)}. The client pays at the typed price: ${piastresText(total)}.`)}</Banner></div>}
         {notice && <Banner tone="warn" icon={<Icons.TriangleAlert aria-hidden />} live>{notice}</Banner>}
         <Banner tone={confirmTone(gate)} icon={gate.case === "same" ? <Icons.Check aria-hidden /> : <Icons.Info aria-hidden />}>{confirmMessage(gate, L, messageKarats)}</Banner>
         {gate.case !== "same" && <div id="cp-prices" className="grid grid-cols-2 divide-x divide-line rounded-xl bg-fill">
